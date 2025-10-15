@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Quiz de Verbos (EN → PT)</title>
+<style>
+  :root { font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans", Arial, "Apple Color Emoji","Segoe UI Emoji"; }
+  body { margin: 0; background: #0f172a; color: #e2e8f0; display: grid; place-items: center; min-height: 100dvh; }
+  .card { width: min(720px, 92vw); background: #111827; border: 1px solid #1f2937; border-radius: 18px; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+  h1 { margin: 0 0 8px; font-size: 1.25rem; color: #93c5fd; }
+  .sub { color:#9ca3af; margin-bottom: 16px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .status { font-size: .95rem; color:#a5b4fc; margin-bottom: 8px; }
+  .prompt { font-size: 1.05rem; padding: 10px 12px; background:#0b1220; border:1px solid #1f2937; border-radius:12px; margin: 10px 0 8px; }
+  input[type="text"] { flex: 1; padding: 12px 14px; border-radius: 12px; border: 1px solid #334155; background:#0b1220; color:#e5e7eb; outline: none; }
+  input[type="text"]:focus { border-color:#60a5fa; box-shadow: 0 0 0 3px rgba(96,165,250,.15); }
+  button { border: 1px solid #334155; background: #1f2937; color: #e5e7eb; padding: 10px 14px; border-radius: 12px; cursor: pointer; }
+  button:hover { background:#283446; }
+  .ok { color:#86efac; }
+  .err { color:#fca5a5; }
+  .msg { margin: 8px 0; min-height: 22px; }
+  .example { margin-top: 6px; color:#cbd5e1; }
+  .footer { margin-top: 14px; color:#94a3b8; font-size:.9rem; }
+  .final { margin-top: 14px; padding: 12px; background:#0b1220; border:1px solid #1f2937; border-radius:12px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>🇧🇷 Quiz de Verbos — EN → PT (infinitivo)</h1>
+    <div class="sub">Digite o infinitivo em português. Comandos: <b>Dica</b>, <b>Desistir</b>, <b>Próximo</b>.</div>
+
+    <div id="status" class="status"></div>
+    <div id="prompt" class="prompt"></div>
+
+    <div class="row">
+      <input id="answer" type="text" placeholder="Digite aqui o verbo em português…" autocomplete="off" />
+      <button id="checkBtn">Verificar</button>
+      <button id="hintBtn" title="Mostrar o infinitivo esperado">Dica</button>
+      <button id="nextBtn" disabled>Próximo</button>
+      <button id="quitBtn">Desistir</button>
+    </div>
+
+    <div id="feedback" class="msg"></div>
+    <div id="example" class="example"></div>
+
+    <div id="final" class="final" style="display:none"></div>
+
+    <div class="footer">Acentos não são obrigatórios para acertar (ex.: <i>voce</i> = <i>você</i>).</div>
+  </div>
+
+<script>
+/* ---------------- Utils ---------------- */
+const normalize = (s) =>
+  s.normalize('NFD').replace(/\p{Mn}/gu,'').trim().toLowerCase(); // remove acentos, minúsculas
+
+const shuffle = (arr) => {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = (Math.random() * (i + 1)) | 0;
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+};
+
+const gerundio = (inf) => { // -ar→ando, -er→endo, -ir→indo
+  if (inf.endsWith('ar')) return inf.slice(0,-2) + 'ando';
+  if (inf.endsWith('er')) return inf.slice(0,-2) + 'endo';
+  if (inf.endsWith('ir')) return inf.slice(0,-2) + 'indo';
+  return inf + 'ndo';
+};
+
+/* ---------------- Data ---------------- */
+const DATA = [
+  ["to finish","acabar"],["to accept","aceitar"],["to think","achar"],["to help","ajudar"],
+  ["to love","amar"],["to walk","andar"],["to buy","comprar"],["to sing","cantar"],
+  ["to arrive","chegar"],["to tell","contar"],["to leave","deixar"],["to enter","entrar"],
+  ["to study","estudar"],["to listen (to)","escutar"],["to teach","ensinar"],
+  ["to find/meet","encontrar"],["to speak/talk","falar"],["to stay/become","ficar"],
+  ["to win/earn","ganhar"],["to have dinner","jantar"],["to wash","lavar"],
+  ["to remember","lembrar"],["to get up","levantar"],["to clean","limpar"],
+  ["to call/turn on","ligar"],["to send","mandar"],["to change/move","mudar"],
+  ["to pay","pagar"],["to stop","parar"],["to pass/spend (time)","passar"],
+  ["to ask (a question)","perguntar"],["to think (consider)","pensar"],
+  ["to practice","praticar"],["to need","precisar"],["to look for","procurar"],
+  ["to work","trabalhar"],["to take/remove","tirar"],["to use/wear","usar"],
+  ["to travel","viajar"],["to visit","visitar"],["to become/turn into","virar"],
+  ["to wake up","acordar"],["to adore","adorar"],["to have lunch","almoçar"],
+  ["to charge","cobrar"],["to put/place","colocar"],["to agree","concordar"],
+  ["to cut","cortar"],["to like","gostar"],["to play (sports/games)","jogar"],
+  ["to show","mostrar"],["to live (reside)","morar"],["to look (at)","olhar"],
+  ["to touch/play (instrument)","tocar"],["to go back/return","voltar"],
+  ["to take/drink","tomar"],["to start/begin","começar"],["to wait/hope/expect","esperar"],
+  ["to close","fechar"],["to take/carry","levar"],["to catch/pick up","pegar"],
+  ["to learn","aprender"],["to understand","entender"],["to sell","vender"],
+  ["to eat","comer"],["to run","correr"],["to choose","escolher"],
+  ["to drink","beber"],["to know/meet","conhecer"],["to grow","crescer"],
+  ["to owe/must","dever"],["to write","escrever"],["to forget","esquecer"],
+  ["to seem/look like","parecer"],["to receive","receber"],["to open","abrir"],
+  ["to watch","assistir"],["to enjoy/like","curtir"],["to decide","decidir"],
+  ["to get/achieve/be able to","conseguir"],["to sleep","dormir"],["to hear","ouvir"],
+  ["to ask for/request","pedir"],["to prefer","preferir"],["to leave/go out","sair"],
+  ["to feel","sentir"],["to read","ler"],["to lose","perder"],
+  ["to have","ter"],["to be (temporary)","estar"],["to go","ir"],
+  ["to be (permanent)","ser"],["to do/make","fazer"],["to give","dar"],
+  ["to come","vir"],["to be able to/can","poder"],["to want","querer"],
+  ["to know (facts)","saber"],["to see","ver"],["to bring","trazer"]
+];
+
+// Custom example lists for key verbs
+const EXEMPLOS_CUSTOM = {
+  "ser": [
+    "Eu vou ser mais paciente este ano.",
+    "Tenho sido muito dedicado nos estudos.",
+    "Ela está sendo muito gentil hoje."
+  ],
+  "estar": [
+    "Tenho estado cansado estes dias.",
+    "Ele está estando mais atento ultimamente.",
+    "Ela está estando muito ocupada esta semana."
+  ],
+  "ir": [
+    "Eu vou ir ao mercado mais tarde.",
+    "Estamos indo visitar meus pais.",
+    "Tenho ido ao treino com frequência."
+  ],
+  "ter": [
+    "Tenho tido muito trabalho ultimamente.",
+    "Vou ter uma reunião amanhã.",
+    "Estou tendo aulas de português online."
+  ],
+  "fazer": [
+    "Tenho feito exercícios todos os dias.",
+    "Vou fazer o dever de casa hoje.",
+    "Estou fazendo um curso novo."
+  ],
+  "ver": [
+    "Estou vendo um documentário agora.",
+    "Tenho visto muitos filmes brasileiros.",
+    "Vou ver meus amigos no sábado."
+  ],
+  "ler": [
+    "Estou lendo um livro interessante.",
+    "Tenho lido artigos sobre tecnologia.",
+    "Vou ler as instruções primeiro."
+  ],
+  "trazer": [
+    "Vou trazer os documentos amanhã.",
+    "Ele está trazendo o café.",
+    "Tenho trazido meu notebook para o trabalho."
+  ],
+  "poder": [
+    "Vou poder ajudar amanhã.",
+    "Tenho podido praticar mais.",
+    "Estou podendo estudar à noite."
+  ],
+  "querer": [
+    "Estou querendo aprender mais português.",
+    "Vou querer um café sem açúcar.",
+    "Tenho querido viajar para o Nordeste."
+  ],
+  "saber": [
+    "Vou saber o resultado amanhã.",
+    "Tenho sabido de boas notícias.",
+    "Estou sabendo que a aula mudou de horário."
+  ],
+  "dar": [
+    "Estou dando o meu melhor.",
+    "Vou dar um presente para ela.",
+    "Tenho dado atenção aos detalhes."
+  ],
+  "ficar": [
+    "Ele está ficando melhor.",
+    "Vou ficar em casa hoje.",
+    "Tenho ficado muito ocupado."
+  ],
+  "trabalhar": [
+    "Estou trabalhando de casa hoje.",
+    "Tenho trabalhado em um projeto novo.",
+    "Vou trabalhar no turno da tarde."
+  ]
+};
+
+// Template generator (covers all verbs)
+const gerarModelos = (inf) => {
+  const g = gerundio(inf);
+  return [
+    `Estou ${g} agora.`,
+    `Estamos ${g} no momento.`,
+    `Vou ${inf} amanhã.`,
+    `Costumo ${inf} todo dia.`,
+    `Estou tentando ${inf} melhor.`,
+    `Tenho que ${inf} hoje mais tarde.`
+  ];
+};
+
+// Build a rotating example DB for each verb
+const EXEMPLOS_DB = {};
+for (const [, pt] of DATA) {
+  const base = EXEMPLOS_CUSTOM[pt] ? [...EXEMPLOS_CUSTOM[pt]] : gerarModelos(pt);
+  shuffle(base);
+  EXEMPLOS_DB[pt] = { list: base, idx: 0 };
+}
+const proximoExemplo = (verb) => {
+  const db = EXEMPLOS_DB[verb];
+  const s = db.list[db.idx % db.list.length];
+  db.idx++;
+  return s;
+};
+
+/* ---------------- UI State ---------------- */
+let items = [];
+let i = 0;
+let correct = 0;
+
+const elStatus = document.getElementById('status');
+const elPrompt = document.getElementById('prompt');
+const elAnswer = document.getElementById('answer');
+const elCheck = document.getElementById('checkBtn');
+const elHint = document.getElementById('hintBtn');
+const elNext = document.getElementById('nextBtn');
+const elQuit = document.getElementById('quitBtn');
+const elFeedback = document.getElementById('feedback');
+const elExample = document.getElementById('example');
+const elFinal = document.getElementById('final');
+
+const POS_OK = ["💪 Muito bem!", "👏 Excelente!", "Perfeito!", "Boa!", "Mandou bem!", "Arrasou!", "Show de bola!"];
+const POS_ERR = ["😅 Quase! Tenta de novo!", "Ops... quase lá!", "Não desiste!","Força! Você consegue!","Vamos lá, tenta mais uma vez!"];
+
+function setEnabledDuringAnswering(enable) {
+  elAnswer.disabled = !enable;
+  elCheck.disabled = !enable;
+  elHint.disabled = !enable;
+  elNext.disabled = enable; // next only after correct
+}
+
+function finalMessage(p) {
+  if (p === 100) return "🏆 100% — Perfeito! Mandou bem demais!";
+  if (p >= 81) return "🔥 Muito bom! Quase perfeito.";
+  if (p >= 60) return "👍 Bom! Continua, você está no caminho certo.";
+  return "🥴 Putz… foi ruim (abaixo de 60%). Bora treinar!";
+}
+
+function start() {
+  items = shuffle(DATA.slice());
+  i = 0;
+  correct = 0;
+  elFinal.style.display = 'none';
+  elFeedback.textContent = '';
+  elExample.textContent = '';
+  setEnabledDuringAnswering(true);
+  render();
+  elAnswer.focus();
+}
+
+function render() {
+  if (i >= items.length) {
+    const p = Math.round((correct / items.length) * 100);
+    elFinal.style.display = 'block';
+    elFinal.innerHTML = `🎉 Fim! Você acertou <b>${correct}/${items.length}</b> (${p}%).<br>${finalMessage(p)}<br><br><button onclick="start()">Reiniciar</button>`;
+    elStatus.textContent = '';
+    elPrompt.textContent = '';
+    return;
+  }
+  elStatus.textContent = `Questão ${i+1} de ${items.length}`;
+  elPrompt.textContent = items[i][0]; // English hint only
+  elAnswer.value = '';
+  elFeedback.textContent = '';
+  elExample.textContent = '';
+}
+
+elCheck.addEventListener('click', () => {
+  if (i >= items.length) return;
+  const expected = items[i][1];
+  const got = elAnswer.value;
+  if (!got.trim()) { elAnswer.focus(); return; }
+  if (normalize(got) === normalize(expected)) {
+    elFeedback.innerHTML = `<span class="ok">${POS_OK[(Math.random()*POS_OK.length)|0]}</span>`;
+    elExample.textContent = "📘 " + proximoExemplo(expected);
+    correct++;
+    setEnabledDuringAnswering(false);
+    elNext.focus();
+  } else {
+    elFeedback.innerHTML = `<span class="err">${POS_ERR[(Math.random()*POS_ERR.length)|0]}</span>`;
+    elExample.textContent = '';
+    elAnswer.focus();
+    elAnswer.select();
+  }
+});
+
+elHint.addEventListener('click', () => {
+  if (i >= items.length) return;
+  const expected = items[i][1];
+  elFeedback.textContent = `💡 Dica: ${expected}`;
+  elExample.textContent = '';
+  elAnswer.focus();
+});
+
+elNext.addEventListener('click', () => {
+  if (i >= items.length) return;
+  i++;
+  setEnabledDuringAnswering(true);
+  render();
+  elAnswer.focus();
+});
+
+elQuit.addEventListener('click', () => {
+  const attempted = i;
+  const p = attempted ? Math.round((correct / attempted) * 100) : 0;
+  elFinal.style.display = 'block';
+  elFinal.innerHTML = `👋 Tchau! Você acertou <b>${correct}/${attempted}</b> (${p}%).<br>${finalMessage(p)}<br><br><button onclick="start()">Reiniciar</button>`;
+  elStatus.textContent = '';
+  elPrompt.textContent = '';
+  setEnabledDuringAnswering(false);
+});
+
+elAnswer.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') elCheck.click();
+});
+
+start();
+</script>
+</body>
+</html>
+
